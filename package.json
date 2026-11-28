@@ -10,6 +10,7 @@
   "scripts": {
     "login": "node tools/upstox-login.js",
     "start": "node tools/start.js",
+    "start2": "node tools/start2.js",
     "service": "node tools/start.js --service",
     "paper": "node tools/paper-report.js",
     "update-nifty": "node tools/update-nifty-data.js",

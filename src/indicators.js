@@ -92,6 +92,7 @@ function pivotLevels(candles, left, right) {
 module.exports = {
   trueRanges, rmaSeries, emaSeries, smaSeries, pivotLevels,
   rsiSeries, vwapSeries, dmiSeries, macdSeries,
+  supertrendSeries, bollingerSeries,
 };
 
 // ta.sma(values, length): plain simple moving average.
@@ -228,4 +229,88 @@ function dmiSeries(candles, diLen, adxLen) {
     if (i >= diLen - 1 + adxLen - 1 && Number.isFinite(adxS[i])) adx[i] = adxS[i];
   }
   return { plus, minus, adx };
+}
+
+// ta.supertrend(close, period, multiplier): line-by-line port of the
+// Supertrend block from the Pine v6 strategy "Nifty/BankNifty
+// Multi-Index Strategy" (the same port that lived in main's
+// src/supertrend.js):
+//   hl2 = (high + low) / 2
+//   atr = ta.rma(ta.tr, period)
+//   basic_upper = hl2 + multiplier * atr ; basic_lower = hl2 - multiplier * atr
+//   final_upper := (basic_upper < nz(final_upper[1]) or close[1] > nz(final_upper[1])) ? basic_upper : nz(final_upper[1])
+//   final_lower := (basic_lower > nz(final_lower[1]) or close[1] < nz(final_lower[1])) ? basic_lower : nz(final_lower[1])
+//   trend := close > nz(final_upper[1]) ? -1 : close < nz(final_lower[1]) ? 1 : nz(trend[1])
+//   supertrend = trend == -1 ? final_lower : final_upper
+// Convention: direction -1 = BULLISH, +1 = BEARISH. Before the ATR
+// seeds (first `period` bars) the bands are degenerate and direction
+// may be 0 (neither side) — callers must only treat exactly -1 / +1
+// as a signal. Returns { value, direction, flipped, atr } aligned
+// with the input candles.
+function supertrendSeries(candles, period = 10, multiplier = 3.0) {
+  const trs = trueRanges(candles);
+  const atr = rmaSeries(trs, period);
+  const n = candles.length;
+
+  const value = new Array(n).fill(NaN); // supertrend line value per bar
+  const direction = new Array(n).fill(1); // -1 bullish / +1 bearish
+  const flipped = new Array(n).fill(false);
+
+  const nz = (x) => (Number.isNaN(x) ? 0 : x);
+  let finalUpperPrev = 0.0; // Pine: var float final_upper = 0.0
+  let finalLowerPrev = 0.0; // Pine: var float final_lower = 0.0
+  let trendPrev = NaN; // Pine: trend[1] is na on the first bar -> nz() = 0
+  let dirPrev = NaN;
+
+  for (let i = 0; i < n; i++) {
+    const c = candles[i];
+    const closePrev = i > 0 ? candles[i - 1].close : NaN;
+    const hl2 = (c.high + c.low) / 2;
+    const basicUpper = hl2 + multiplier * atr[i];
+    const basicLower = hl2 - multiplier * atr[i];
+
+    const finalUpper =
+      basicUpper < nz(finalUpperPrev) || closePrev > nz(finalUpperPrev)
+        ? basicUpper
+        : nz(finalUpperPrev);
+    const finalLower =
+      basicLower > nz(finalLowerPrev) || closePrev < nz(finalLowerPrev)
+        ? basicLower
+        : nz(finalLowerPrev);
+
+    const trend =
+      c.close > nz(finalUpperPrev) ? -1 : c.close < nz(finalLowerPrev) ? 1 : nz(trendPrev);
+
+    direction[i] = trend;
+    value[i] = trend === -1 ? finalLower : finalUpper;
+    flipped[i] = i > 0 && direction[i] !== dirPrev;
+
+    finalUpperPrev = finalUpper;
+    finalLowerPrev = finalLower;
+    trendPrev = trend;
+    dirPrev = direction[i];
+  }
+
+  return { value, direction, flipped, atr };
+}
+
+// ta.bbands(close, length, mult): Bollinger Bands — middle is the SMA,
+// bands are middle +/- mult * population standard deviation over the
+// same window (TradingView's ta.stdev). NaN until the window seeds.
+// Returns { middle, upper, lower } aligned with the input closes.
+function bollingerSeries(closes, length = 20, mult = 2) {
+  const n = closes.length;
+  const middle = smaSeries(closes, length);
+  const upper = new Array(n).fill(NaN);
+  const lower = new Array(n).fill(NaN);
+  for (let i = length - 1; i < n; i++) {
+    const m = middle[i];
+    if (!Number.isFinite(m)) continue;
+    let ss = 0;
+    for (let k = i - length + 1; k <= i; k++) ss += (closes[k] - m) * (closes[k] - m);
+    const sd = Math.sqrt(ss / length);
+    upper[i] = m + mult * sd;
+    lower[i] = m - mult * sd;
+  }
+  return { middle, upper, lower };
 }

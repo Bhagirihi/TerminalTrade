@@ -236,6 +236,24 @@ class UpstoxApi {
     return (j && j.data) || j;
   }
 
+  // Modify a live order (used by start2's trailing stop to MOVE the
+  // broker SL-M trigger price). Upstox v2 modify: PUT /v2/order/modify
+  // with order_id plus the fields to change. Single attempt, never
+  // retried — same rule as placeOrder/cancelOrder.
+  async modifyOrder({ orderId, quantity, orderType, price, triggerPrice, validity }) {
+    const body = {
+      order_id: orderId,
+      quantity: quantity != null ? Number(quantity) : undefined,
+      validity: validity || undefined,
+      price: price != null ? Number(price) : undefined,
+      trigger_price: triggerPrice != null ? Number(triggerPrice) : undefined,
+      order_type: orderType || undefined,
+      disclosed_quantity: 0,
+    };
+    const j = await this.fetchJson(`${BASE}/v2/order/modify`, { method: 'PUT', body });
+    return (j && j.data) || j;
+  }
+
   async getOrders() {
     const j = await this.fetchJson(`${BASE}/v2/order/retrieve-all`);
     const data = j && j.data;
