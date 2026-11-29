@@ -88,6 +88,17 @@ class UpstoxApi {
     return this.parseCandles(j);
   }
 
+  // Historical daily candles over a date range (YYYY-MM-DD), oldest first.
+  // Same URL shape as main's getDailyCandles. Note: when toDate is today the
+  // last bar may be today's still-forming bar — callers that need only
+  // closed bars must drop a bar dated today while the market is open.
+  async getDailyCandles(instrumentKey, fromDate, toDate) {
+    const j = await this.fetchJson(
+      `${BASE}/v3/historical-candle/${encodeURIComponent(instrumentKey)}/days/1/${toDate}/${fromDate}`
+    );
+    return this.parseCandles(j);
+  }
+
   // Candles for the last `daysBack` calendar days + today, oldest first.
   // Merges the historical range with today's intraday bars (intraday wins on
   // overlap) and drops the still-forming bar, so callers only ever see
