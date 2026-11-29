@@ -318,6 +318,25 @@ function main() {
     cumPct += t.movePct; cumPts += t.movePts;
     return { t: t.entryT, cumMovePct: +cumPct.toFixed(3), cumMovePts: +cumPts.toFixed(2) };
   });
+  // Max drawdown (peak-to-trough on the equity curve) in % and in index pts.
+  let peakPct = 0, peakPts = 0, maxDdPct = 0, maxDdPts = 0;
+  for (const p of equityCurve) {
+    if (p.cumMovePct > peakPct) peakPct = p.cumMovePct;
+    if (p.cumMovePts > peakPts) peakPts = p.cumMovePts;
+    maxDdPct = Math.max(maxDdPct, peakPct - p.cumMovePct);
+    maxDdPts = Math.max(maxDdPts, peakPts - p.cumMovePts);
+  }
+  // Longest win / loss streaks, and best / worst single trade.
+  let winStreak = 0, lossStreak = 0, curW = 0, curL = 0;
+  for (const t of trades) {
+    if (t.win) { curW++; curL = 0; } else { curL++; curW = 0; }
+    winStreak = Math.max(winStreak, curW);
+    lossStreak = Math.max(lossStreak, curL);
+  }
+  const maxProfitPct = trades.length ? Math.max(...trades.map((t) => t.movePct)) : 0;
+  const maxLossPct = trades.length ? Math.min(...trades.map((t) => t.movePct)) : 0;
+  const avgWin = avg(wins, (t) => t.movePct);
+  const avgLoss = avg(losses, (t) => t.movePct);
   const years = {};
   for (const t of trades) { const y = new Date(t.entryT).getUTCFullYear(); years[y] = (years[y] || 0) + 1; }
   const summary = {
@@ -344,6 +363,16 @@ function main() {
     avgBarsHeld: +avg(trades, (t) => t.barsHeld).toFixed(1),
     exitReasons: reasonCount,
     equityCurve,
+    winLossRatio: `${wins.length}:${losses.length}`,
+    maxDrawdownPct: +maxDdPct.toFixed(3),
+    maxDrawdownPts: +maxDdPts.toFixed(2),
+    winStreak,
+    lossStreak,
+    maxProfitPct: +maxProfitPct.toFixed(3),
+    maxLossPct: +maxLossPct.toFixed(3),
+    // Index-only test: no capital/position size, so "risk per trade" is the
+    // average loss on a losing trade (index %) — the amount a trade typically costs.
+    riskPerTradePct: +Math.abs(avgLoss).toFixed(3),
     tradesPerYear: years,
     validation: { checked: valChecked, agree: valAgree },
   };
@@ -365,6 +394,15 @@ function main() {
     console.error(`wrote ${trades.length} trades to ${OUT_CSV}`);
   }
   printAsciiEquity(summary.equityCurve);
+  const fmtPct = (v) => (v > 0 ? '+' : '') + v.toFixed(3) + '%';
+  console.error('\n--- Run Summary ---');
+  console.error(`Winning Probability : ${summary.winRatePct}%`);
+  console.error(`Win Loss Ratio      : ${summary.winLossRatio}`);
+  console.error(`Risk Per Trade      : ${summary.riskPerTradePct}% (avg loss, index %)`);
+  console.error(`Max Drawdown        : ${summary.maxDrawdownPct}% (${summary.maxDrawdownPts} pts)`);
+  console.error(`AVG Profit          : ${fmtPct(summary.avgWinPct)}      Avg Loss: ${fmtPct(summary.avgLossPct)}`);
+  console.error(`Win Streak          : ${summary.winStreak}      Loss Streak: ${summary.lossStreak}`);
+  console.error(`MAX Profit          : ${fmtPct(summary.maxProfitPct)}      Max Loss: ${fmtPct(summary.maxLossPct)}`);
   console.log(JSON.stringify({ summary, trades }, null, 2));
 }
 
