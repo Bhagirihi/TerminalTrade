@@ -6,4 +6,8 @@ live/
 daily/
 logs/
 v3-loop.lock
-data/banknifty/
+# BANKNIFTY: whole files over 100MB stay off GitHub; their _partN splits + small files are tracked
+data/banknifty/NIFTY BANK - 1 minute_with_indicators_.csv
+data/banknifty/NIFTY BANK - 3 minute_with_indicators_.csv
+data/banknifty/NIFTY BANK - 5 minute_with_indicators_.csv
+data/banknifty/NIFTY BANK - 10 minute_with_indicators_.csv
