@@ -12,7 +12,8 @@
     "start": "node tools/start.js",
     "service": "node tools/start.js --service",
     "paper": "node tools/paper-report.js",
-    "update-nifty": "node tools/update-nifty-data.js"
+    "update-nifty": "node tools/update-nifty-data.js",
+    "update-banknifty": "node tools/update-banknifty-data.js"
   },
   "dependencies": {
     "ws": "^8.23.0"
