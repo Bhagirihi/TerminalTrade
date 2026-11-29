@@ -189,7 +189,7 @@ async function updateFile(api, spec, opts = {}) {
   }
   let rows;
   try {
-    rows = parseCsv(tail.text);
+    rows = parseCsv(tail.whole ? tail.text : HEADER + '\n' + tail.text);
   } catch (e) {
     return { file: spec.file, label: spec.label, oldLast: null, added: 0, newLast: null, failed: [], note: e.message };
   }
