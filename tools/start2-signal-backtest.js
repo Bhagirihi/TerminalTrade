@@ -144,6 +144,38 @@ function exitReasonText(reasons, side) {
   return reasons.map((r) => map[r] || r).join('; ');
 }
 
+
+// ---- ASCII equity curve for the terminal (SSH/Termux cannot show a PNG).
+// Prints to stderr so the JSON on stdout stays parseable.
+function printAsciiEquity(equityCurve) {
+  if (!equityCurve.length) return;
+  const COLS = 100, ROWS = 18;
+  const vals = equityCurve.map((p) => p.cumMovePct);
+  // Downsample to COLS points (last value of each bucket).
+  const step = Math.max(1, Math.floor(vals.length / COLS));
+  const pts = [];
+  for (let i = 0; i < vals.length; i += step) pts.push(vals[i]);
+  if (pts[pts.length - 1] !== vals[vals.length - 1]) pts.push(vals[vals.length - 1]);
+  let lo = Math.min(...pts), hi = Math.max(...pts);
+  if (hi === lo) hi = lo + 1;
+  const grid = Array.from({ length: ROWS }, () => Array(pts.length).fill(' '));
+  const zeroRow = Math.round((hi - 0) / (hi - lo) * (ROWS - 1));
+  for (let c = 0; c < pts.length; c++) {
+    const r = Math.round((hi - pts[c]) / (hi - lo) * (ROWS - 1));
+    grid[r][c] = '*';
+  }
+  const fmt = (v) => (v >= 0 ? '+' : '') + v.toFixed(0) + '%';
+  console.error('\nEquity curve (cumulative index move %, one * per ~' + step + ' trades):');
+  for (let r = 0; r < ROWS; r++) {
+    const label = r === 0 ? fmt(hi).padStart(6) : r === ROWS - 1 ? fmt(lo).padStart(6) : r === zeroRow ? '    0%'.padStart(6) : '      ';
+    console.error(label + ' |' + grid[r].join(''));
+  }
+  console.error('       +' + '-'.repeat(pts.length));
+  const firstY = new Date(equityCurve[0].t).getUTCFullYear();
+  const lastY = new Date(equityCurve[equityCurve.length - 1].t).getUTCFullYear();
+  console.error('        ' + firstY + ' '.repeat(Math.max(0, pts.length - String(firstY).length - String(lastY).length)) + lastY);
+}
+
 function main() {
   const bars = loadBars(FILE, FORMAT);
   const o = { ...DEFAULTS2 };
@@ -332,6 +364,7 @@ function main() {
     fs.writeFileSync(OUT_CSV, lines.join('\n') + '\n');
     console.error(`wrote ${trades.length} trades to ${OUT_CSV}`);
   }
+  printAsciiEquity(summary.equityCurve);
   console.log(JSON.stringify({ summary, trades }, null, 2));
 }
 
