@@ -11,6 +11,13 @@
 //   - expired contracts (expiry before today) are marked EXPIRED.
 //   - P&L is NET of the full options charge stack (see src/charges.js).
 // Without a live token it still prints the ledger, minus live prices.
+// Side by side with the loop: the loop owns all writes. When it is
+// running, this report only shows live prices and changes nothing —
+// reconciling here would fight the loop's in-memory positions, and the
+// loop's next save would silently undo the report's closes.
+
+const fs = require('fs');
+const path = require('path');
 
 const { upstoxCredentials } = require('../src/upstox-auth');
 const { UpstoxApi } = require('../src/upstox-api');
@@ -23,12 +30,34 @@ function inr(n) {
   return Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+const LOCK_FILE = path.join(__dirname, '..', 'v3-loop.lock');
+
+// The pid of the V3 loop currently running on this machine, or null.
+// Same rule as the loop's own lock (see lockPidIsLoop / acquireLock in
+// tools/start.js): the pid must be alive AND its cmdline must really be
+// a V3 loop — a stale pid, or one reused by another program, does not
+// count. Kept inline so this report never depends on the loop's modules.
+function loopRunning() {
+  let pid = null;
+  try { pid = parseInt(fs.readFileSync(LOCK_FILE, 'utf8').trim(), 10); } catch (_) { return null; }
+  if (!Number.isFinite(pid) || pid <= 0) return null;
+  try { process.kill(pid, 0); } catch (_) { return null; }
+  try {
+    const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ');
+    if (!cmd.includes('tools/start.js')) return null;
+  } catch (_) { /* no /proc — the alive check is all there is */ }
+  return pid;
+}
+
 async function main() {
   const trades = loadPaperTrades();
   if (!trades.length) {
     console.log('No paper trades yet. Run `npm run start` first.');
     return;
   }
+
+  const loopPid = loopRunning();
+  if (loopPid) console.log(`V3 loop is running (pid ${loopPid}) — showing the ledger as-is; the loop owns all closes. Re-run after the loop stops to reconcile.`);
 
   let api = null;
   try {
@@ -42,7 +71,7 @@ async function main() {
   let changed = false;
   for (const t of trades) {
     if (t.status !== 'OPEN') continue;
-    if (t.expiry < today) {
+    if (!loopPid && t.expiry < today) {
       t.status = 'EXPIRED';
       t.exitReason = 'expiry passed — settlement not tracked';
       changed = true;
@@ -52,6 +81,13 @@ async function main() {
     let bars = [];
     try { bars = await api.getCandlesWindow(t.instrumentKey, 5); } catch (_) { bars = []; }
     const todayBars = bars.filter((b) => istDateKey(b.t) === today);
+    if (loopPid) {
+      // Display only: live price + T1 note, no closes, no saves.
+      const last = todayBars[todayBars.length - 1];
+      t.liveLtp = last ? last.close : null;
+      t.t1Hit = todayBars.some((b) => b.high >= t.t1);
+      continue;
+    }
     let closed = false;
     for (const b of todayBars) {
       // start2 trades have no fixed T2 — reconcile against the trailing

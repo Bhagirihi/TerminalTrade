@@ -209,7 +209,7 @@ async function main() {
     process.exit(2);
   }
   // Token comes from .env via src/config.js, same as `npm run start`.
-  const config = require('../src/config');
+  const { config } = require('../src/config');
   const token = (config.upstox && config.upstox.accessToken) || '';
   if (!token) {
     console.error('No Upstox token in .env (UPSTOX_ACCESS_TOKEN). Run `npm run login` on the Mac first, then copy the token to the server .env.');
