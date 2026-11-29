@@ -22,12 +22,16 @@
 // EXIT (CE side; PE is the exact mirror) — exit when ANY is true, on
 // a finished bar or a live tick (caller passes [...closedBars,
 // formingBar] for ticks):
+//   - target: the index has moved +targetPct% in the position's favour
+//     from the entry close (opts.entryClose; skipped when not given)
 //   - supertrend-flip: Supertrend direction is bearish (+1)
 //   - bb-mid-cross: close crossed below the Bollinger middle band
 //   - ema-cross: EMA 20 crossed below EMA 50
 //   - rsi-cross: RSI crossed below 50
-//   - macd-cross: MACD line crossed below signal
 //   - below-vwap: close below VWAP
+// The MACD-cross exit was removed (29 Nov 2026 backtest): on 5m bars it
+// fires on noise and is the top churn driver — it exited winners early
+// and re-entered them at once. MACD is still an ENTRY condition.
 // These replace the fixed T2 exit as the primary exit. The broker SL-M,
 // the 5% step trailing stop (src/trailing.js) and the 15:15 square-off
 // remain as price-based exits.
@@ -44,6 +48,11 @@ const DEFAULTS2 = {
   stMultiplier: 3.0,
   bbLen: 20,
   bbMult: 2,
+  // Index take-profit: exit when the index close has moved this far
+  // (%) in the position's favour from the entry close. Backtested
+  // 29 Nov 2026: +0.10% lifts the directional win rate to ~46-50%
+  // (from ~34-36%) at the cost of a smaller average move per trade.
+  targetPct: 0.10,
 };
 
 function computeSeries2(bars, o) {
@@ -186,6 +195,14 @@ function evaluateExit2(bars, side, opts = {}) {
   const bar = bars[i];
   const reasons = [];
 
+  // Take-profit target on the index move from the entry close.
+  // Skipped when the caller did not give an entry close (e.g. the
+  // legacy preview path) — the target is a position exit, not a signal.
+  if (Number.isFinite(o.entryClose) && Number.isFinite(o.targetPct) && o.targetPct > 0) {
+    const movePct = ((bar.close - o.entryClose) / o.entryClose) * 100 * (bull ? 1 : -1);
+    if (movePct >= o.targetPct) reasons.push('target');
+  }
+
   const stDir = s.supertrend.direction[i];
   if (bull ? stDir === 1 : stDir === -1) reasons.push('supertrend-flip');
 
@@ -206,12 +223,6 @@ function evaluateExit2(bars, side, opts = {}) {
   if (Number.isFinite(s.rsi[j]) && Number.isFinite(s.rsi[i])) {
     if (bull ? s.rsi[j] >= o.rsiMid && s.rsi[i] < o.rsiMid
              : s.rsi[j] <= o.rsiMid && s.rsi[i] > o.rsiMid) reasons.push('rsi-cross');
-  }
-
-  if (Number.isFinite(s.macd.line[j]) && Number.isFinite(s.macd.signal[j])
-      && Number.isFinite(s.macd.line[i]) && Number.isFinite(s.macd.signal[i])) {
-    if (bull ? s.macd.line[j] > s.macd.signal[j] && s.macd.line[i] < s.macd.signal[i]
-             : s.macd.line[j] < s.macd.signal[j] && s.macd.line[i] > s.macd.signal[i]) reasons.push('macd-cross');
   }
 
   if (Number.isFinite(s.vwap[i])) {

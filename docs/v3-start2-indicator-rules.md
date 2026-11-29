@@ -33,15 +33,24 @@ and the card records which checks failed. Regime classifier
 
 CE side (PE is the mirror):
 
+- `TARGET` — the index has moved +0.10% in the position's favour from the entry close (take-profit)
 - `ST-FLIP` — Supertrend direction is bearish (+1)
 - `BB-MID` — close crossed below the Bollinger middle band
 - `EMA-X` — EMA 20 crossed below EMA 50
 - `RSI-X` — RSI crossed below 50
-- `MACD-X` — MACD line crossed below signal
 - `VWAP` — close below VWAP
 
 These replace the fixed T2 exit as the primary exit. Live exits cancel
 the broker SL-M first, exactly like `start`'s `exitLivePosition`.
+
+Change 29 Nov 2026 (backtested on 2015-2026 NIFTY + 2015-2022 BANKNIFTY
+5m bars): the `MACD-X` exit was removed — on 5m bars it fires on noise
+and was the top churn driver (6,013 of 11,032 NIFTY exits), exiting
+winners early and re-entering them at once. MACD is still an ENTRY
+condition. Added the `TARGET` take-profit: exit when the index close
+has moved +0.10% in the position's favour from the entry close. The
+target lifts the directional win rate to ~46-50% (from ~34-36%) at the
+cost of a smaller average move per trade.
 
 Note: a live tick can flip an indicator intrabar and flip back — that
 is inherent to tick-level exits, and a whipsaw exit is possible. The

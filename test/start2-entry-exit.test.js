@@ -139,5 +139,42 @@ check('PE mirror: entry fires on a steady fall, exit on the bounce', () => {
   assert.equal(fired, true, 'PE exit never fired on the bounce');
 });
 
+check('target exit fires at +targetPct% from the entry close (CE and PE)', () => {
+  // CE: steady rise. Entry at bar 70 (close 25132); by bar 79 the close
+  // is 25240 (+0.43%), well past the +0.10% default target.
+  const bars = genBars(80, flatThenRise);
+  const r = evaluateExit2(bars, 'CE', { entryClose: bars[70].close });
+  assert.equal(r.exit, true, 'target must fire once the index is +0.43% up');
+  assert.ok(r.reasons.includes('target'), `expected target in ${r.reasons.join(',')}`);
+  // Same bars, entry at the last close: no move yet, so no target.
+  const r2 = evaluateExit2(bars, 'CE', { entryClose: bars[79].close });
+  assert.equal(r2.exit, false, `no target at 0% move: ${r2.reasons.join(',')}`);
+  // PE mirror: steady fall. Entry at bar 70 (close 24868); by bar 79
+  // the close is 24760 (+0.43% in the PE's favour).
+  const fall = (i) => (i < 60 ? 25000 + 8 * Math.sin(i / 5) : 25000 - (i - 59) * 12);
+  const barsP = genBars(80, fall);
+  const r3 = evaluateExit2(barsP, 'PE', { entryClose: barsP[70].close });
+  assert.equal(r3.exit, true, 'PE target must fire once the index is +0.43% down');
+  assert.ok(r3.reasons.includes('target'), `expected target in ${r3.reasons.join(',')}`);
+});
+
+check('macd-cross never exits (removed 29 Nov 2026)', () => {
+  // The sharp drop DOES cross the MACD line below its signal — prove
+  // it, then assert the exit never reports a macd-cross anyway.
+  const bars = genBars(100, flatThenRiseThenDrop);
+  const o = { ...DEFAULTS2 };
+  const s = computeSeries2(bars, o);
+  let crossedAt = -1;
+  for (let i = 61; i < bars.length; i++) {
+    if (s.macd.line[i - 1] > s.macd.signal[i - 1] && s.macd.line[i] < s.macd.signal[i]) { crossedAt = i; break; }
+  }
+  assert.ok(crossedAt >= 0, 'the synthetic drop must cross the MACD line (else this test is vacuous)');
+  for (let n = 61; n <= bars.length; n++) {
+    const r = evaluateExit2(bars.slice(0, n), 'CE');
+    assert.ok(!r.reasons.includes('macd-cross'), `macd-cross must never exit (bar ${n - 1})`);
+  }
+  console.log(`      (MACD crossed at bar ${crossedAt}; no exit ever cited macd-cross)`);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

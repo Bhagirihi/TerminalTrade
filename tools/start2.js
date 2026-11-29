@@ -222,6 +222,7 @@ async function enterTrade2(state, api, s, nowMs) {
       qty: s.card.qty,
       lotSize: s.card.lot,
       entry: s.card.ltp,
+      entryIndex: s.bars5 && s.bars5.length ? s.bars5[s.bars5.length - 1].close : null,
       sl: s.card.sl,
       t1: s.card.t1,
       // No T2 in start2: the trailing stop replaces the fixed target.
@@ -261,6 +262,7 @@ async function enterTrade2(state, api, s, nowMs) {
       qty: s.card.qty,
       lotSize: s.card.lot,
       entry: placed.entry,
+      entryIndex: s.bars5 && s.bars5.length ? s.bars5[s.bars5.length - 1].close : null,
       sl: placed.sl,
       t1: placed.t1,
       // No T2 in start2: the trailing stop replaces the fixed target.
@@ -335,7 +337,7 @@ const EXIT_REASON_CODE = {
   'bb-mid-cross': 'BB-MID',
   'ema-cross': 'EMA-X',
   'rsi-cross': 'RSI-X',
-  'macd-cross': 'MACD-X',
+  'target': 'TARGET',
   'below-vwap': 'VWAP',
   'above-vwap': 'VWAP',
 };
@@ -475,11 +477,11 @@ async function checkPositionQuote2(state, api, pos, kind, ltp, nowMs) {
   //    caught by syncLivePositions, so the loop never market-sells
   //    into it. Live WITHOUT one: the loop sells. Paper: close.
   const trailHit = ltp <= pos.trailSl;
-  // 3. Indicator exit: any of the six start2 exit signals.
+  // 3. Indicator exit: the start2 exit signals (five indicator flips + the index take-profit target).
   let indExit = null;
   const bars = exitCheckBars(state, pos);
   if (bars) {
-    const ev = evaluateExit2(bars, pos.side);
+    const ev = evaluateExit2(bars, pos.side, { entryClose: pos.entryIndex });
     if (ev.exit) indExit = ev.reasons.map((r) => EXIT_REASON_CODE[r] || r).join('+');
   }
 
