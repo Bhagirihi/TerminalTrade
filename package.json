@@ -14,7 +14,10 @@
     "service": "node tools/start.js --service",
     "paper": "node tools/paper-report.js",
     "update-nifty": "node tools/update-nifty-data.js",
-    "update-banknifty": "node tools/update-banknifty-data.js"
+    "update-banknifty": "node tools/update-banknifty-data.js",
+    "backtest-nifty": "node /home/ubuntu/start2-signal-backtest.js --file \"data/nifty50/NIFTY 50_5minute.csv\" --format nifty --name NIFTY",
+    "backtest-banknifty": "node /home/ubuntu/start2-signal-backtest.js --file \"data/banknifty/NIFTY BANK - 5 minute_with_indicators_.csv\" --format banknifty --name BANKNIFTY",
+    "backtest": "npm run backtest-nifty && npm run backtest-banknifty"
   },
   "dependencies": {
     "ws": "^8.23.0"
