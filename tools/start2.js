@@ -30,6 +30,7 @@
 // Trades opened by start2 carry engine: 'start2' on the record.
 
 const readline = require('readline');
+const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { upstoxCredentials, runInteractiveUpstoxLogin } = require('../src/upstox-auth');
@@ -875,6 +876,24 @@ function loadDayState(today) {
   return { mode: prev.mode, budget: prev.budget, carriedFrom: prev.date, ...deriveDayState(today, prev.budget) };
 }
 
+// Logs-only view of the already-running loop: prints the day log's tail
+// and follows it live (like `tail -f`). No trading, no second loop —
+// the viewer just watches. Resolves when tail exits (Ctrl+C).
+function showLogsOnly() {
+  return new Promise((resolve) => {
+    const file = logFileFor(istDateKey(Date.now()));
+    if (!fs.existsSync(file)) {
+      console.log(`No log yet for today (${file}). The loop may not have written one.`);
+      resolve();
+      return;
+    }
+    console.log(`Showing the running loop's log (${file}) — Ctrl+C to stop watching. No trades are placed from here.`);
+    const tail = spawn('tail', ['-n', '50', '-f', file], { stdio: 'inherit' });
+    tail.on('close', () => resolve());
+    tail.on('error', (e) => { console.log(`Could not follow the log: ${e.message}`); resolve(); });
+  });
+}
+
 async function main() {
   // One loop per machine — see acquireLock above.
   const lock = acquireLock();
@@ -882,6 +901,16 @@ async function main() {
     console.log(lock.pid
       ? `Another V3 loop is already running (pid ${lock.pid}) — refusing to start a second one. Stop it first (tools/v3-service.sh stop) or wait for it to finish.`
       : `Cannot take the loop lock: ${lock.error || 'unknown error'}.`);
+    // Second user on an interactive terminal: offer the running loop's
+    // logs instead of just refusing — watching only, never a second
+    // trader. Service / non-TTY runs keep the plain refusal (askYesNo
+    // already returns false there, so nothing hangs waiting for input).
+    if (lock.pid && !process.argv.includes('--service') && process.stdin.isTTY && process.stdout.isTTY) {
+      if (await askYesNo('Show its logs instead?')) {
+        await showLogsOnly();
+        return;
+      }
+    }
     process.exitCode = 1;
     return;
   }
