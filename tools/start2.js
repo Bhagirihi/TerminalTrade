@@ -740,6 +740,24 @@ async function tick2(state, api, nowMs) {
     state.lastCards[s.id] = s;
     if (s.bars5) { if (!state.bars5) state.bars5 = {}; state.bars5[s.id] = s.bars5; }
     if (s.asOf === prevBar) continue; // same 5m bar — nothing new to act on
+    // start2 card: attach all seven entry conditions + readings so the
+    // card shows Supertrend + Bollinger too (the V3 card only lists five).
+    // Runs on every new bar, trade or not, so the no-trade card also
+    // shows all seven. A failure here just keeps the five V3 checks.
+    if (s.bars5) {
+      try {
+        const vals2 = indicatorValues2(s.bars5);
+        const gate2 = evaluateEntry2(s.bars5);
+        if (vals2 && gate2 && gate2.conditionsBySide) {
+          if (!s.entry) s.entry = {};
+          s.entry.conditionsBySide = gate2.conditionsBySide;
+          const count = (c) => Object.values(c).filter(Boolean).length;
+          const side2 = count(gate2.conditionsBySide.PE) > count(gate2.conditionsBySide.CE) ? 'PE' : 'CE';
+          s.entry.conditions = gate2.conditionsBySide[side2];
+          s.entry.values = { ...(s.entry.values || {}), supertrendDir: vals2.supertrendDir, supertrend: vals2.supertrend, bbMid: vals2.bbMid, bbUpper: vals2.bbUpper, bbLower: vals2.bbLower };
+        }
+      } catch (_) { /* card keeps the five V3 checks */ }
+    }
     s.generatedAtMs = nowMs; // when this evaluation ran — the trade card shows it
     log(state, `${s.id}: ${s.status === 'trade' ? `TRADE ${s.card.ticker} ${s.score.score}/100` : s.status === 'no-trade' ? 'no setup' : s.status} (new 5m bar ${s.asOf})`);
     if (s.status !== 'trade') continue;

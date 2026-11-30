@@ -20,6 +20,14 @@ const term = require('./terminal');
 
 const CHECK_KEYS = ['vsVwap', 'emaAligned', 'rsiSide', 'macdConfirm', 'volumeBacked'];
 
+// Entry-check count for the card's 'All N checks passed' line: 5 for the
+// V3 five-check entry, 7 when the caller attached the start2 gate result
+// (Supertrend + Bollinger middle). Counts the keys actually present.
+function entryCheckCount(entry) {
+  const c = entry && (entry.conditionsBySide ? entry.conditionsBySide.CE || entry.conditionsBySide.PE : entry.conditions);
+  return c ? Object.keys(c).length : CHECK_KEYS.length;
+}
+
 const UNDERLYINGS = [
   { id: 'NIFTY', name: 'NIFTY 50', upstoxKey: 'NSE_INDEX|Nifty 50', lotSize: 65, strikeStep: 50 },
   { id: 'BANKNIFTY', name: 'BANKNIFTY', upstoxKey: 'NSE_INDEX|Nifty Bank', lotSize: 30, strikeStep: 100 },
@@ -218,6 +226,25 @@ function formatEntryChecksSide(entry, side) {
     }
     lines.push(`    ${conds[key] ? term.green('\u2713') : term.red('\u2717')} ${labels[side][key]}`);
   }
+  // start2 extra checks — only present when the caller attached the
+  // seven-condition gate result (Supertrend + Bollinger middle). V3's
+  // five-check entry has no such keys, so its card is unchanged.
+  if (conds.supertrend !== undefined || conds.bollingerMid !== undefined) {
+    const extra = {
+      CE: {
+        supertrend: `Supertrend bullish \u2014 direction ${px(v.supertrendDir, 0)} (needs -1)`,
+        bollingerMid: `Close above Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
+      },
+      PE: {
+        supertrend: `Supertrend bearish \u2014 direction ${px(v.supertrendDir, 0)} (needs +1)`,
+        bollingerMid: `Close below Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
+      },
+    };
+    for (const key of ['supertrend', 'bollingerMid']) {
+      if (conds[key] === undefined) continue;
+      lines.push(`    ${conds[key] ? term.green('\u2713') : term.red('\u2717')} ${extra[side][key]}`);
+    }
+  }
   return lines;
 }
 
@@ -230,6 +257,8 @@ function checkReason(side, key, v) {
     rsiSide: `RSI ${px(v.rsi, 1)} is below 50`,
     macdConfirm: `MACD hasn't turned bullish yet (line ${px(v.macdLine)} vs signal ${px(v.macdSignal)}, hist ${px(v.macdHist)})`,
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
+    supertrend: `Supertrend is not bullish (direction ${px(v.supertrendDir, 0)}, needs -1)`,
+    bollingerMid: `close is below the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
   };
   const PE = {
     vsVwap: `price is above VWAP (close ${px(v.close)} vs ${px(v.vwap)})`,
@@ -237,6 +266,8 @@ function checkReason(side, key, v) {
     rsiSide: `RSI ${px(v.rsi, 1)} is above 50`,
     macdConfirm: `MACD hasn't turned bearish yet (line ${px(v.macdLine)} vs signal ${px(v.macdSignal)}, hist ${px(v.macdHist)})`,
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
+    supertrend: `Supertrend is not bearish (direction ${px(v.supertrendDir, 0)}, needs +1)`,
+    bollingerMid: `close is above the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
   };
   return (side === 'CE' ? CE : PE)[key];
 }
@@ -285,10 +316,12 @@ function liveLine(live, side) {
     mark(fin(v.emaFast, v.emaSlow) ? (bull ? v.emaFast > v.emaSlow : v.emaFast < v.emaSlow) : undefined),
     mark(fin(v.rsi) ? (bull ? v.rsi > 50 : v.rsi < 50) : undefined),
     mark(fin(v.macdLine, v.macdSignal, v.macdHist) ? (bull ? v.macdLine > v.macdSignal && v.macdHist > 0 : v.macdLine < v.macdSignal && v.macdHist < 0) : undefined),
+    mark(fin(v.supertrendDir) ? (bull ? v.supertrendDir === -1 : v.supertrendDir === 1) : undefined),
+    mark(fin(v.close, v.bbMid) ? (bull ? v.close > v.bbMid : v.close < v.bbMid) : undefined),
   ];
   const adxTxt = Number.isFinite(v.adx) ? ` \u00b7 ADX ${px(v.adx, 1)}` : '';
   const atrTxt = Number.isFinite(v.atrPct) ? ` \u00b7 ATR ${px(v.atrPct, 2)}%` : '';
-  return `LIVE forming bar \u2014 ${m[0]} VWAP ${m[1]} EMA ${m[2]} RSI ${m[3]} MACD \u00b7 close ${px(v.close)} vs VWAP ${px(v.vwap)}${adxTxt}${atrTxt} (not a signal)`;
+  return `LIVE forming bar \u2014 ${m[0]} VWAP ${m[1]} EMA ${m[2]} RSI ${m[3]} MACD ${m[4]} ST ${m[5]} BB \u00b7 close ${px(v.close)} vs VWAP ${px(v.vwap)}${adxTxt}${atrTxt} (not a signal)`;
 }
 
 function formatSuggestion(s) {
@@ -319,7 +352,7 @@ function formatSuggestion(s) {
     if (s.skippedReason) {
       lines.push(term.yellow(term.bold(`\u2717 NO TRADE \u2014 ${c.ticker} setup found, but ${s.skippedReason}.`)));
       lines.push(`Score ${s.score.score}/${s.score.max} (${s.score.verdict}) \u2014 ${scoreSummary(s.score)}`);
-      lines.push(`${term.green('\u2713')} All 5 ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
+      lines.push(`${term.green('\u2713')} All ${entryCheckCount(s.entry)} ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
       if (ll) lines.push(ll);
       return term.card(title, lines);
     }
@@ -332,7 +365,7 @@ function formatSuggestion(s) {
     lines.push(costLine);
     lines.push('');
     lines.push(`Score ${s.score.score}/${s.score.max} (${s.score.verdict}) \u2014 ${scoreSummary(s.score)}`);
-    lines.push(`${term.green('\u2713')} All 5 ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
+    lines.push(`${term.green('\u2713')} All ${entryCheckCount(s.entry)} ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
     if (ll) lines.push(ll);
     return term.card(title, lines);
   }
@@ -341,8 +374,9 @@ function formatSuggestion(s) {
     const side = closestSide(s.entry);
     const conds = s.entry.conditionsBySide[side];
     const passed = Object.values(conds).filter((v) => v === true).length;
-    const failed = CHECK_KEYS.filter((k) => conds[k] === false);
-    const nodata = CHECK_KEYS.filter((k) => conds[k] === undefined);
+    const allKeys = [...CHECK_KEYS, 'supertrend', 'bollingerMid'].filter((k) => k in conds);
+    const failed = allKeys.filter((k) => conds[k] === false);
+    const nodata = allKeys.filter((k) => conds[k] === undefined);
     const measured = passed + failed.length;
     const reason = failed.map((k) => checkReason(side, k, s.entry.values)).join('; ');
     const nodataNote = nodata.length ? ` (${nodata.map((k) => (k === 'volumeBacked' ? 'volume' : k)).join(', ')} not available)` : '';
@@ -364,7 +398,7 @@ function formatSuggestion(s) {
     }
   }
   lines.push(`Score ${s.score.score}/${s.score.max} (${s.score.verdict}) \u2014 ${scoreSummary(s.score)}`);
-  lines.push(`${term.green('\u2713')} All 5 ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
+  lines.push(`${term.green('\u2713')} All ${entryCheckCount(s.entry)} ${s.entry.side} checks passed \u2014 ${entrySummary(s.entry)}`);
   if (ll) lines.push(ll);
   return term.card(title, lines);
 }
