@@ -82,10 +82,10 @@ function exitReasons(s, bars, o, side, i, entryClose) {
   const bull = side === 'CE';
   const bar = bars[i];
   const reasons = [];
-  if (Number.isFinite(entryClose) && Number.isFinite(o.targetPct) && o.targetPct > 0) {
-    const movePct = ((bar.close - entryClose) / entryClose) * 100 * (bull ? 1 : -1);
-    if (movePct >= o.targetPct) reasons.push('target');
-  }
+  // NOTE (1 Dec 2026): the +targetPct% take-profit no longer exits —
+  // the live loop keeps the trade open past the target and lets the 5%
+  // trailing stop govern the exit. Mirrors evaluateExit2 in
+  // src/entry-rules2.js. targetPct is kept for the CLI flag only.
   const stDir = s.supertrend.direction[i];
   if (bull ? stDir === 1 : stDir === -1) reasons.push('supertrend-flip');
   const mid = s.bollinger.middle[i];

@@ -195,13 +195,13 @@ function evaluateExit2(bars, side, opts = {}) {
   const bar = bars[i];
   const reasons = [];
 
-  // Take-profit target on the index move from the entry close.
-  // Skipped when the caller did not give an entry close (e.g. the
-  // legacy preview path) — the target is a position exit, not a signal.
-  if (Number.isFinite(o.entryClose) && Number.isFinite(o.targetPct) && o.targetPct > 0) {
-    const movePct = ((bar.close - o.entryClose) / o.entryClose) * 100 * (bull ? 1 : -1);
-    if (movePct >= o.targetPct) reasons.push('target');
-  }
+  // NOTE (1 Dec 2026, his call): the +targetPct% index take-profit NO
+  // LONGER exits the trade. Once the target is hit the position stays
+  // open and the 5% step trailing stop (src/trailing.js) keeps governing
+  // the exit — the stop ratchets up as the premium rises, and the trade
+  // only closes on the trail, an indicator flip below, or square-off.
+  // targetPct stays in DEFAULTS2 for reference / the backtest flag, but
+  // it does not close a position anymore.
 
   const stDir = s.supertrend.direction[i];
   if (bull ? stDir === 1 : stDir === -1) reasons.push('supertrend-flip');

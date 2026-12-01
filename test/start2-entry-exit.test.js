@@ -139,23 +139,22 @@ check('PE mirror: entry fires on a steady fall, exit on the bounce', () => {
   assert.equal(fired, true, 'PE exit never fired on the bounce');
 });
 
-check('target exit fires at +targetPct% from the entry close (CE and PE)', () => {
+check('target no longer exits (1 Dec 2026): past the target the trade stays open for the 5% trail', () => {
   // CE: steady rise. Entry at bar 70 (close 25132); by bar 79 the close
-  // is 25240 (+0.43%), well past the +0.10% default target.
+  // is 25240 (+0.43%), well past the +0.10% default target — but the
+  // target must NOT close the trade anymore. The 5% trailing stop
+  // (src/trailing.js) governs the exit from here on.
   const bars = genBars(80, flatThenRise);
   const r = evaluateExit2(bars, 'CE', { entryClose: bars[70].close });
-  assert.equal(r.exit, true, 'target must fire once the index is +0.43% up');
-  assert.ok(r.reasons.includes('target'), `expected target in ${r.reasons.join(',')}`);
-  // Same bars, entry at the last close: no move yet, so no target.
-  const r2 = evaluateExit2(bars, 'CE', { entryClose: bars[79].close });
-  assert.equal(r2.exit, false, `no target at 0% move: ${r2.reasons.join(',')}`);
+  assert.ok(!r.reasons.includes('target'), `target must not exit anymore: ${r.reasons.join(',')}`);
+  assert.equal(r.exit, false, `no exit on a steady rise past the target: ${r.reasons.join(',')}`);
   // PE mirror: steady fall. Entry at bar 70 (close 24868); by bar 79
-  // the close is 24760 (+0.43% in the PE's favour).
+  // the close is 24760 (+0.43% in the PE's favour) — same, no target exit.
   const fall = (i) => (i < 60 ? 25000 + 8 * Math.sin(i / 5) : 25000 - (i - 59) * 12);
   const barsP = genBars(80, fall);
   const r3 = evaluateExit2(barsP, 'PE', { entryClose: barsP[70].close });
-  assert.equal(r3.exit, true, 'PE target must fire once the index is +0.43% down');
-  assert.ok(r3.reasons.includes('target'), `expected target in ${r3.reasons.join(',')}`);
+  assert.ok(!r3.reasons.includes('target'), `PE target must not exit anymore: ${r3.reasons.join(',')}`);
+  assert.equal(r3.exit, false, `no PE exit on a steady fall past the target: ${r3.reasons.join(',')}`);
 });
 
 check('macd-cross never exits (removed 29 Nov 2026)', () => {
