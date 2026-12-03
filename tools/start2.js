@@ -747,15 +747,15 @@ async function tick2(state, api, nowMs) {
     // shows all seven. A failure here just keeps the five V3 checks.
     if (s.bars5) {
       try {
-        const vals2 = indicatorValues2(s.bars5);
-        const gate2 = evaluateEntry2(s.bars5);
+        const vals2 = indicatorValues2(s.bars5, { bars15: s.bars15 });
+        const gate2 = evaluateEntry2(s.bars5, { bars15: s.bars15 });
         if (vals2 && gate2 && gate2.conditionsBySide) {
           if (!s.entry) s.entry = {};
           s.entry.conditionsBySide = gate2.conditionsBySide;
           const count = (c) => Object.values(c).filter(Boolean).length;
           const side2 = count(gate2.conditionsBySide.PE) > count(gate2.conditionsBySide.CE) ? 'PE' : 'CE';
           s.entry.conditions = gate2.conditionsBySide[side2];
-          s.entry.values = { ...(s.entry.values || {}), supertrendDir: vals2.supertrendDir, supertrend: vals2.supertrend, bbMid: vals2.bbMid, bbUpper: vals2.bbUpper, bbLower: vals2.bbLower };
+          s.entry.values = { ...(s.entry.values || {}), supertrendDir: vals2.supertrendDir, supertrend: vals2.supertrend, bbMid: vals2.bbMid, bbUpper: vals2.bbUpper, bbLower: vals2.bbLower, trend15: vals2.trend15 };
         }
       } catch (_) { /* card keeps the five V3 checks */ }
     }
@@ -767,7 +767,7 @@ async function tick2(state, api, nowMs) {
     // the same closed bars with all seven — a fail here means the
     // setup is not a start2 trade, and the card says why.
     if (!s.bars5) { s.skippedReason = 'start2 gate: no bars to judge'; continue; }
-    const gate = evaluateEntry2(s.bars5);
+    const gate = evaluateEntry2(s.bars5, { bars15: s.bars15 });
     if (!gate.passed) {
       const failed = gate.conditions
         ? Object.entries(gate.conditions).filter(([, v]) => v === false).map(([k]) => k)

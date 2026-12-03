@@ -8,7 +8,7 @@
 // defaults) and adds its two. If the five ever change in entry-rules.js,
 // mirror the change here.
 //
-// ENTRY (all seven must hold on the signal bar, CE side; PE is the
+// ENTRY (all nine must hold on the signal bar, CE side; PE is the
 // exact mirror):
 //   1. close above VWAP (session VWAP, resets each IST day)
 //   2. EMA 20 above EMA 50
@@ -18,6 +18,10 @@
 //      index candles carry none, exactly as in entry-rules.js)
 //   6. Supertrend bullish: direction -1 (close above the line)
 //   7. Bollinger: close above the middle band (SMA 20, 2 std dev)
+//   8. ADX(14) at/above adxMin (30) — a real trend is present, not chop
+//   9. 15m trend agrees: the last CLOSED 15m bar's EMA20 is above its
+//      EMA50 for CE, below it for PE (needs real 15m bars via opts.bars15;
+//      unknown when no 15m bars are given, and then it does not block)
 //
 // EXIT (CE side; PE is the exact mirror) — exit when ANY is true, on
 // a finished bar or a live tick (caller passes [...closedBars,
@@ -57,10 +61,16 @@ const DEFAULTS2 = {
   // least adxMin before an entry is allowed. Below adxMin the market
   // is chopping sideways — 5m momentum fires and reverses within
   // seconds, which is what the 30 Nov–3 Dec paper days showed
-  // (1 win in 13 trades). ADX >= 20 = a real trend is present.
-  // adxMin 0 disables the filter (ADX >= 0 is always true).
+  // (1 win in 13 trades). Raised to 30 on 3 Dec 2026 (backtest: NIFTY
+  // win 39.0% -> 41.2%, avg move +0.018% -> +0.031% at ADX 30 + 15m
+  // trend; BANKNIFTY avg move +0.018% -> +0.025%). ADX >= 30 = a
+  // strong trend is present. adxMin 0 disables the filter.
   adxLen: 14,
-  adxMin: 20,
+  adxMin: 30,
+  // 15m trend agreement (3 Dec 2026): the entry also needs the 15m
+  // trend on its side (see trend15DirSeries). trend15 false disables
+  // the check (the condition is undefined and does not block).
+  trend15: true,
 };
 
 function computeSeries2(bars, o) {
@@ -76,7 +86,30 @@ function computeSeries2(bars, o) {
     supertrend: supertrendSeries(bars, o.stPeriod, o.stMultiplier),
     bollinger: bollingerSeries(closes, o.bbLen, o.bbMult),
     adx: dmiSeries(bars, o.adxLen, o.adxLen).adx,
+    trend15: o.bars15 ? trend15DirSeries(bars, o.bars15) : new Array(bars.length).fill(0),
   };
+}
+
+// 15m trend direction, aligned to the 5m bars: for each 5m bar, the
+// direction of the last CLOSED 15m bar's EMA20 vs EMA50 (+1 up, -1
+// down, 0 unknown). A 15m bar starting at S closes at S+15min, so it
+// counts once S+15min <= t. Same rule as the backtest's tf15dir — the
+// live loop passes real 15m bars (suggest.js fetches them) via
+// opts.bars15, so live and backtest judge the same trend.
+function trend15DirSeries(bars5, bars15) {
+  const out = new Array(bars5.length).fill(0);
+  if (!Array.isArray(bars15) || bars15.length === 0) return out;
+  const c15 = bars15.map((b) => b.close);
+  const e20 = emaSeries(c15, 20);
+  const e50 = emaSeries(c15, 50);
+  let j = 0; // pointer into bars15: last closed 15m bar index
+  for (let i = 0; i < bars5.length; i++) {
+    while (j + 1 < bars15.length && bars15[j + 1].t + 15 * 60 * 1000 <= bars5[i].t) j++;
+    if (bars15[j].t + 15 * 60 * 1000 <= bars5[i].t && Number.isFinite(e20[j]) && Number.isFinite(e50[j])) {
+      out[i] = e20[j] > e50[j] ? 1 : -1;
+    }
+  }
+  return out;
 }
 
 // Same "no volume data" rule as entry-rules.js: an all-zero volume
@@ -111,6 +144,14 @@ function sideConditions2(s, bars, o, side, i) {
     // Chop/trend filter: ADX must be at/above adxMin (a real trend).
     // Below it the 5m is chopping and the entry is skipped.
     adxTrend: Number.isFinite(s.adx[i]) ? s.adx[i] >= o.adxMin : undefined,
+    // 15m trend agreement: the 15m EMA20 must be on the trade's side.
+    // No 15m bars given (o.bars15 unset/empty) or trend unknown (0)
+    // does not block — a missing 15m feed never stops entries, and
+    // the first 15m bar of the day has not closed at 09:15-09:25.
+    // When 15m bars ARE given and the trend is known, it must agree.
+    trend15: !o.bars15 || o.bars15.length === 0 || s.trend15[i] === 0
+      ? undefined
+      : (bull ? s.trend15[i] === 1 : s.trend15[i] === -1),
   };
 }
 
@@ -145,6 +186,7 @@ function indicatorValues2(bars, opts = {}) {
     bbUpper: s.bollinger.upper[i],
     bbLower: s.bollinger.lower[i],
     adx: s.adx[i],
+    trend15: s.trend15[i],
   };
 }
 

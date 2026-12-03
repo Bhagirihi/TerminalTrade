@@ -182,25 +182,12 @@ function main() {
   const o = { ...DEFAULTS2 };
   if (TARGET_PCT_ARG !== null) o.targetPct = Number(TARGET_PCT_ARG) || 0;
   if (ADX_MIN_ARG !== null) o.adxMin = Number(ADX_MIN_ARG) || 0;
+  // 15m trend filter: hand the real 15m bars to the rules as o.bars15.
+  // sideConditions2's trend15 (trend15DirSeries) gates the entry, so
+  // the backtest and the live loop judge the same trend. Without
+  // --tf15 no bars15 is set and the check does not block (baseline).
+  if (TF15 && FILE15) o.bars15 = loadBars(FILE15, FORMAT);
   const s = computeSeries2(bars, o);
-  // 15m trend filter: for each 5m bar, the direction of the last CLOSED
-  // 15m bar's EMA20 vs EMA50 (+1 up, -1 down, 0 unknown). A 15m bar
-  // starting at S closes at S+15min, so it counts once S+15min <= t.
-  let tf15dir = null;
-  if (TF15 && FILE15) {
-    const b15 = loadBars(FILE15, FORMAT);
-    const c15 = b15.map((b) => b.close);
-    const e20 = emaSeries(c15, 20);
-    const e50 = emaSeries(c15, 50);
-    tf15dir = new Array(bars.length).fill(0);
-    let j = 0; // pointer into b15: last closed 15m bar index
-    for (let i = 0; i < bars.length; i++) {
-      while (j + 1 < b15.length && b15[j + 1].t + 15 * 60 * 1000 <= bars[i].t) j++;
-      if (b15[j].t + 15 * 60 * 1000 <= bars[i].t && Number.isFinite(e20[j]) && Number.isFinite(e50[j])) {
-        tf15dir[i] = e20[j] > e50[j] ? 1 : -1;
-      }
-    }
-  }
   const trades = [];
   let open = null; // {side, entryIdx, entryClose, entryT, mfe, mae}
   let days = new Set();
@@ -237,14 +224,14 @@ function main() {
       if (tstr < ENTRY_FROM || tstr >= ENTRY_TO) continue;
       if (MAX_PER_DAY > 0 && tradesToday >= MAX_PER_DAY) continue;
       // Entry check (CE first, then PE — same order as evaluateEntry2).
-      // Variant --tf15: the 15m trend must agree with the side.
-      const tfOk = (side) => !TF15 || (side === 'CE' ? tf15dir[i] === 1 : tf15dir[i] === -1);
+      // With --tf15 the 15m trend is a 9th condition inside
+      // sideConditions2 (o.bars15), so allTrue2 covers it.
       let side = null;
       const ce = sideConditions2(s, bars, o, 'CE', i);
-      if (allTrue2(ce) && tfOk('CE')) side = 'CE';
+      if (allTrue2(ce)) side = 'CE';
       else {
         const pe = sideConditions2(s, bars, o, 'PE', i);
-        if (allTrue2(pe) && tfOk('PE')) side = 'PE';
+        if (allTrue2(pe)) side = 'PE';
       }
       if (side) {
         open = { side, entryIdx: i, entryClose: bar.close, entryT: bar.t, mfe: 0, mae: 0, entryReason: entryReason(s, bars, o, side, i) };

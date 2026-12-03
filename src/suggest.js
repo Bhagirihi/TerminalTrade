@@ -95,6 +95,7 @@ async function suggestFor(api, symbol, budgetState, opts = {}) {
   }
   const asOf = `${istDateKey(last(bars5).t)} ${istTimeStr(last(bars5).t)} IST`;
   base.bars5 = bars5; // the tick keeps these for the live indicator preview
+  base.bars15 = bars15; // start2's 15m trend check reads these (real 15m bars)
   const entry = evaluateEntry(bars5);
   const regime = classifyRegime(bars5);
   if (!entry.evaluable) return { ...base, status: 'no-data', entry, regime, asOf, reason: entry.reason };
@@ -235,15 +236,17 @@ function formatEntryChecksSide(entry, side) {
       CE: {
         supertrend: `Supertrend bullish \u2014 direction ${px(v.supertrendDir, 0)} (needs -1)`,
         bollingerMid: `Close above Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
-        adxTrend: `ADX above 20 (trend present) \u2014 ADX ${px(v.adx, 1)}`,
+        adxTrend: `ADX above 30 (strong trend) \u2014 ADX ${px(v.adx, 1)}`,
+        trend15: `15m trend agrees \u2014 15m EMA20 above EMA50 (trend ${px(v.trend15, 0)}, needs +1)`,
       },
       PE: {
         supertrend: `Supertrend bearish \u2014 direction ${px(v.supertrendDir, 0)} (needs +1)`,
         bollingerMid: `Close below Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
-        adxTrend: `ADX above 20 (trend present) \u2014 ADX ${px(v.adx, 1)}`,
+        adxTrend: `ADX above 30 (strong trend) \u2014 ADX ${px(v.adx, 1)}`,
+        trend15: `15m trend agrees \u2014 15m EMA20 below EMA50 (trend ${px(v.trend15, 0)}, needs -1)`,
       },
     };
-    for (const key of ['supertrend', 'bollingerMid', 'adxTrend']) {
+    for (const key of ['supertrend', 'bollingerMid', 'adxTrend', 'trend15']) {
       if (conds[key] === undefined) continue;
       lines.push(`    ${conds[key] ? term.green('\u2713') : term.red('\u2717')} ${extra[side][key]}`);
     }
@@ -262,7 +265,8 @@ function checkReason(side, key, v) {
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
     supertrend: `Supertrend is not bullish (direction ${px(v.supertrendDir, 0)}, needs -1)`,
     bollingerMid: `close is below the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
-    adxTrend: `ADX ${px(v.adx, 1)} is below 20 (market is chopping, no clear trend)`,
+    adxTrend: `ADX ${px(v.adx, 1)} is below 30 (market is chopping, no strong trend)`,
+    trend15: `the 15m trend is down (15m EMA20 below EMA50), so a CE is against the higher timeframe`,
   };
   const PE = {
     vsVwap: `price is above VWAP (close ${px(v.close)} vs ${px(v.vwap)})`,
@@ -272,7 +276,8 @@ function checkReason(side, key, v) {
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
     supertrend: `Supertrend is not bearish (direction ${px(v.supertrendDir, 0)}, needs +1)`,
     bollingerMid: `close is above the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
-    adxTrend: `ADX ${px(v.adx, 1)} is below 20 (market is chopping, no clear trend)`,
+    adxTrend: `ADX ${px(v.adx, 1)} is below 30 (market is chopping, no strong trend)`,
+    trend15: `the 15m trend is up (15m EMA20 above EMA50), so a PE is against the higher timeframe`,
   };
   return (side === 'CE' ? CE : PE)[key];
 }
@@ -379,7 +384,7 @@ function formatSuggestion(s) {
     const side = closestSide(s.entry);
     const conds = s.entry.conditionsBySide[side];
     const passed = Object.values(conds).filter((v) => v === true).length;
-    const allKeys = [...CHECK_KEYS, 'supertrend', 'bollingerMid'].filter((k) => k in conds);
+    const allKeys = [...CHECK_KEYS, 'supertrend', 'bollingerMid', 'adxTrend', 'trend15'].filter((k) => k in conds);
     const failed = allKeys.filter((k) => conds[k] === false);
     const nodata = allKeys.filter((k) => conds[k] === undefined);
     const measured = passed + failed.length;
