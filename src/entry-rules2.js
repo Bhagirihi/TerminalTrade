@@ -38,7 +38,7 @@
 
 const {
   emaSeries, rsiSeries, vwapSeries, macdSeries, smaSeries,
-  supertrendSeries, bollingerSeries,
+  supertrendSeries, bollingerSeries, dmiSeries,
 } = require('./indicators');
 const { DEFAULTS: V3_DEFAULTS } = require('./entry-rules');
 
@@ -53,6 +53,14 @@ const DEFAULTS2 = {
   // 29 Nov 2026: +0.10% lifts the directional win rate to ~46-50%
   // (from ~34-36%) at the cost of a smaller average move per trade.
   targetPct: 0.10,
+  // Chop/trend filter (3 Dec 2026): ADX(14) on the 5m bars must be at
+  // least adxMin before an entry is allowed. Below adxMin the market
+  // is chopping sideways — 5m momentum fires and reverses within
+  // seconds, which is what the 30 Nov–3 Dec paper days showed
+  // (1 win in 13 trades). ADX >= 20 = a real trend is present.
+  // adxMin 0 disables the filter (ADX >= 0 is always true).
+  adxLen: 14,
+  adxMin: 20,
 };
 
 function computeSeries2(bars, o) {
@@ -67,6 +75,7 @@ function computeSeries2(bars, o) {
     volMa: smaSeries(volumes, o.volMaLen),
     supertrend: supertrendSeries(bars, o.stPeriod, o.stMultiplier),
     bollinger: bollingerSeries(closes, o.bbLen, o.bbMult),
+    adx: dmiSeries(bars, o.adxLen, o.adxLen).adx,
   };
 }
 
@@ -99,6 +108,9 @@ function sideConditions2(s, bars, o, side, i) {
     bollingerMid: bull
       ? bar.close > s.bollinger.middle[i]
       : bar.close < s.bollinger.middle[i],
+    // Chop/trend filter: ADX must be at/above adxMin (a real trend).
+    // Below it the 5m is chopping and the entry is skipped.
+    adxTrend: Number.isFinite(s.adx[i]) ? s.adx[i] >= o.adxMin : undefined,
   };
 }
 
@@ -132,6 +144,7 @@ function indicatorValues2(bars, opts = {}) {
     bbMid: s.bollinger.middle[i],
     bbUpper: s.bollinger.upper[i],
     bbLower: s.bollinger.lower[i],
+    adx: s.adx[i],
   };
 }
 

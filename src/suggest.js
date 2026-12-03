@@ -227,20 +227,23 @@ function formatEntryChecksSide(entry, side) {
     lines.push(`    ${conds[key] ? term.green('\u2713') : term.red('\u2717')} ${labels[side][key]}`);
   }
   // start2 extra checks — only present when the caller attached the
-  // seven-condition gate result (Supertrend + Bollinger middle). V3's
-  // five-check entry has no such keys, so its card is unchanged.
+  // eight-condition gate result (Supertrend + Bollinger middle + ADX
+  // chop/trend filter). V3's five-check entry has no such keys, so its
+  // card is unchanged.
   if (conds.supertrend !== undefined || conds.bollingerMid !== undefined) {
     const extra = {
       CE: {
         supertrend: `Supertrend bullish \u2014 direction ${px(v.supertrendDir, 0)} (needs -1)`,
         bollingerMid: `Close above Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
+        adxTrend: `ADX above 20 (trend present) \u2014 ADX ${px(v.adx, 1)}`,
       },
       PE: {
         supertrend: `Supertrend bearish \u2014 direction ${px(v.supertrendDir, 0)} (needs +1)`,
         bollingerMid: `Close below Bollinger middle \u2014 close ${px(v.close)} vs BBmid ${px(v.bbMid)}`,
+        adxTrend: `ADX above 20 (trend present) \u2014 ADX ${px(v.adx, 1)}`,
       },
     };
-    for (const key of ['supertrend', 'bollingerMid']) {
+    for (const key of ['supertrend', 'bollingerMid', 'adxTrend']) {
       if (conds[key] === undefined) continue;
       lines.push(`    ${conds[key] ? term.green('\u2713') : term.red('\u2717')} ${extra[side][key]}`);
     }
@@ -259,6 +262,7 @@ function checkReason(side, key, v) {
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
     supertrend: `Supertrend is not bullish (direction ${px(v.supertrendDir, 0)}, needs -1)`,
     bollingerMid: `close is below the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
+    adxTrend: `ADX ${px(v.adx, 1)} is below 20 (market is chopping, no clear trend)`,
   };
   const PE = {
     vsVwap: `price is above VWAP (close ${px(v.close)} vs ${px(v.vwap)})`,
@@ -268,6 +272,7 @@ function checkReason(side, key, v) {
     volumeBacked: `volume is below its 20-bar average (${vol(v.volume)} vs ${vol(v.volMa)})`,
     supertrend: `Supertrend is not bearish (direction ${px(v.supertrendDir, 0)}, needs +1)`,
     bollingerMid: `close is above the Bollinger middle (${px(v.close)} vs ${px(v.bbMid)})`,
+    adxTrend: `ADX ${px(v.adx, 1)} is below 20 (market is chopping, no clear trend)`,
   };
   return (side === 'CE' ? CE : PE)[key];
 }

@@ -36,6 +36,7 @@ const ENTRY_TO = arg('entry-to', '15:15');     // only enter before this IST tim
 const DROP_EXIT = arg('drop-exit', '').split(',').map((s) => s.trim()).filter(Boolean);
 const MAX_PER_DAY = Number(arg('max-per-day', '0')) || 0; // 0 = unlimited
 const TARGET_PCT_ARG = arg('target-pct', null); // null = use DEFAULTS2.targetPct (live default)
+const ADX_MIN_ARG = arg('adx-min', null); // null = use DEFAULTS2.adxMin (live default, 20); 0 = filter off
 const FILE15 = arg('file15', ''); // 15m CSV (same format) — when set, --tf15 requires the 15m trend to agree
 const TF15 = arg('tf15', '') === '1';
 // ATM strike interval for the contract label: NIFTY 50, BANKNIFTY 100.
@@ -180,6 +181,7 @@ function main() {
   const bars = loadBars(FILE, FORMAT);
   const o = { ...DEFAULTS2 };
   if (TARGET_PCT_ARG !== null) o.targetPct = Number(TARGET_PCT_ARG) || 0;
+  if (ADX_MIN_ARG !== null) o.adxMin = Number(ADX_MIN_ARG) || 0;
   const s = computeSeries2(bars, o);
   // 15m trend filter: for each 5m bar, the direction of the last CLOSED
   // 15m bar's EMA20 vs EMA50 (+1 up, -1 down, 0 unknown). A 15m bar
@@ -341,7 +343,7 @@ function main() {
   for (const t of trades) { const y = new Date(t.entryT).getUTCFullYear(); years[y] = (years[y] || 0) + 1; }
   const summary = {
     name: NAME,
-    variant: { entryFrom: ENTRY_FROM, entryTo: ENTRY_TO, dropExit: DROP_EXIT, maxPerDay: MAX_PER_DAY, targetPct: o.targetPct, tf15: TF15 },
+    variant: { entryFrom: ENTRY_FROM, entryTo: ENTRY_TO, dropExit: DROP_EXIT, maxPerDay: MAX_PER_DAY, targetPct: o.targetPct, tf15: TF15, adxMin: o.adxMin },
     bars: bars.length,
     firstBar: bars.length ? new Date(bars[0].t).toISOString() : null,
     lastBar: bars.length ? new Date(bars[bars.length - 1].t).toISOString() : null,
